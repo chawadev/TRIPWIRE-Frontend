@@ -1,0 +1,89 @@
+@theme {
+  /* Official brand palette */
+  --color-brand-purple: #643cbb;
+  --color-brand-purple-deep: #4d2e96;
+  --color-action-blue: #236afc;
+  --color-action-blue-deep: #1a55d6;
+  --color-ink: #171923;
+  --color-canvas: #f5f6fa;
+
+  /* Supporting surfaces */
+  --color-white: #ffffff;
+  /* Always-white text/icons on brand-colored backgrounds — does NOT flip in dark mode. */
+  --color-on-accent: #ffffff;
+  --color-purple-soft: #f1edfa;
+  --color-purple-pale: #e7dffa;
+  --color-blue-soft: #eef3ff;
+  --color-blue-pale: #e5edff;
+  --color-ink-muted: #737b8c;
+  --color-line: #e5e7ee;
+  --color-divider: #eaecf2;
+
+  /* Semantic statuses */
+  --color-status-healthy: #249b72;
+  --color-status-watch: #d99a35;
+  --color-status-risk: #e58a48;
+  --color-status-broken: #d95767;
+  --color-status-critical: #c94353;
+
+  /* Badge pairs: soft background + readable foreground.
+     Used by Badge.tsx and inline status pills across feature pages. */
+  --color-success-bg: #e7f6f0;
+  --color-success-fg: #1e7a56;
+  --color-warning-bg: #fbf3e2;
+  --color-warning-fg: #9a6b1e;
+  --color-caution-bg: #fbeee4;
+  --color-caution-fg: #b45f24;
+  --color-danger-bg: #fbe4e7;
+  --color-danger-fg: #a83545;
+  --color-neutral-bg: #eaecf2;
+  --color-neutral-fg: #5b6472;
+  --color-info-bg: #e8f0fe;
+  --color-info-fg: #2358c4;
+
+  --font-sans: 'Inter', 'Atlassian Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --shadow-card: 0 1px 2px rgba(23, 25, 35, 0.04), 0 1px 3px rgba(23, 25, 35, 0.03);
+  --shadow-card-hover: 0 4px 14px rgba(23, 25, 35, 0.07), 0 1px 3px rgba(23, 25, 35, 0.04);
+  --shadow-pop: 0 12px 40px rgba(23, 25, 35, 0.12), 0 2px 8px rgba(23, 25, 35, 0.06);
+  --shadow-modal: 0 24px 64px rgba(23, 25, 35, 0.18);
+}
+
+/* Dark theme: same token names, dark values. Utilities reference the CSS
+   variables, so every component adapts without class changes. */
+.dark {
+  --color-ink: #e9ebf2;
+  --color-canvas: #0e1017;
+  --color-white: #1a1d29;
+  --color-purple-soft: #2b2440;
+  --color-purple-pale: #372d55;
+  --color-blue-soft: #1e2c4e;
+  --color-blue-pale: #27395e;
+  --color-ink-muted: #9aa3b5;
+  --color-line: #2b3040;
+  --color-divider: #252a38;
+
+  --color-status-healthy: #3ecf9a;
+  --color-status-watch: #e5a94a;
+  --color-status-risk: #ef9a5e;
+  --color-status-broken: #e56b7a;
+  --color-status-critical: #f06a7a;
+
+  --color-success-bg: rgba(62, 207, 154, 0.13);
+  --color-success-fg: #4ed0a5;
+  --color-warning-bg: rgba(229, 169, 74, 0.13);
+  --color-warning-fg: #eec06a;
+  --color-caution-bg: rgba(239, 154, 94, 0.13);
+  --color-caution-fg: #f0a878;
+  --color-danger-bg: rgba(224, 90, 106, 0.14);
+  --color-danger-fg: #f08a96;
+  --color-neutral-bg: rgba(154, 163, 181, 0.12);
+  --color-neutral-fg: #a8b0c0;
+  --color-info-bg: rgba(88, 141, 255, 0.14);
+  --color-info-fg: #7ea6ff;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.25);
+  --shadow-card-hover: 0 4px 14px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
