@@ -18,9 +18,18 @@ export interface Tripwire {
   description: string
   decisionId: string
   decisionTitle: string
+  assumption?: string
   conditionType: string
   conditionSummary: string
+  deadline?: string
+  evaluationMethod?: 'Scheduled' | 'Event-driven'
   dataSource: 'Jira' | 'Confluence' | 'GitHub' | 'Manual'
+  /** Whether connected sources can evaluate this tripwire, or it needs
+   *  metrics from systems TRIPWIRE cannot access. Derived from dataSource
+   *  when absent (Manual → External). */
+  evaluationScope?: 'Connected' | 'External'
+  /** For External tripwires: which metrics must be monitored and why. */
+  externalMetrics?: string
   lastChecked: string
   lastResult: string
   status: TripwireStatus

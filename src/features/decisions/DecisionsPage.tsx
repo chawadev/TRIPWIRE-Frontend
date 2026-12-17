@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { Loader2, Pencil, Plus, Search, Zap } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { DataTable, type Column } from '../../components/ui/DataTable'
@@ -8,19 +8,35 @@ import { Button } from '../../components/ui/Button'
 import { SkeletonTable } from '../../components/ui/Skeleton'
 import { useAppData } from '../../services/store'
 import { useUI } from '../../app/uiContext'
+import { EditDecisionModal } from './EditDecisionModal'
 import type { Decision, HealthStatus, LifecycleStatus } from '../../types'
 
 const lifecycleFilters: ('All' | LifecycleStatus)[] = ['All', 'Active', 'Proposed', 'Under Review', 'Superseded', 'Reversed']
 
 export function DecisionsPage() {
   const navigate = useNavigate()
-  const { decisions, loading } = useAppData()
+  const { decisions, loading, generateTripwires } = useAppData()
   const { setRegisterOpen } = useUI()
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [lifecycle, setLifecycle] = useState<'All' | LifecycleStatus>('All')
   const [owner, setOwner] = useState('All')
   const [project, setProject] = useState('All')
+  const [editing, setEditing] = useState<Decision | null>(null)
+  const [scanningId, setScanningId] = useState<string | null>(null)
+  const [scanError, setScanError] = useState<string | null>(null)
+
+  const findTripwires = async (d: Decision) => {
+    setScanningId(d.id)
+    setScanError(null)
+    try {
+      await generateTripwires(d.id)
+    } catch (e) {
+      setScanError(`${d.reference}: ${e instanceof Error ? e.message : 'generation failed'}`)
+    } finally {
+      setScanningId(null)
+    }
+  }
 
   const healthParam = params.get('health') as HealthStatus | null
 
@@ -73,6 +89,30 @@ export function DecisionsPage() {
     {
       key: 'reviewed', header: 'Last reviewed',
       render: d => <span className="text-[13px] text-ink-muted tabular-nums">{d.lastReviewed}</span>,
+    },
+    {
+      key: 'actions', header: '',
+      render: d => (
+        <div className="flex items-center gap-1">
+          <button
+            onClick={e => { e.stopPropagation(); void findTripwires(d) }}
+            disabled={scanningId !== null || d.assumptions.length === 0}
+            aria-label={`Find tripwires for ${d.title}`}
+            title={d.tripwires.length > 0 ? `Has ${d.tripwires.length} tripwire(s)` : 'Find tripwires with Gemini'}
+            className="rounded-lg p-2 text-ink-muted transition-colors hover:bg-ink/[0.05] hover:text-brand-purple disabled:opacity-40"
+          >
+            {scanningId === d.id ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
+          </button>
+          <button
+            onClick={e => { e.stopPropagation(); setEditing(d) }}
+            aria-label={`Edit ${d.title}`}
+            title="Edit decision"
+            className="rounded-lg p-2 text-ink-muted transition-colors hover:bg-ink/[0.05] hover:text-ink"
+          >
+            <Pencil size={14} />
+          </button>
+        </div>
+      ),
     },
   ]
 
@@ -146,9 +186,14 @@ export function DecisionsPage() {
           />
         )}
       </div>
+      {!loading && scanError && (
+        <p className="text-[12.5px] text-danger-fg">{scanError}</p>
+      )}
       {!loading && (
         <p className="text-[12.5px] text-ink-muted">{rows.length} of {decisions.length} decisions</p>
       )}
+
+      <EditDecisionModal decision={editing} onClose={() => setEditing(null)} />
     </div>
   )
 }

@@ -82,6 +82,19 @@ async function fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
+export interface DecisionEditPayload {
+  title?: string
+  whatDecided?: string
+  rationale?: string
+  owner?: string
+  ownerRole?: string
+  lifecycle?: Decision['lifecycle']
+  nextReview?: string
+  project?: string
+  alternatives?: string[]
+  assumptions?: { id?: string; statement: string; confidence?: 'High' | 'Medium' | 'Low'; description?: string }[]
+}
+
 export interface DiscoveryEditPayload {
   statement?: string
   rationale?: string
@@ -161,8 +174,60 @@ export const api = {
     return delay(clone(decision), 480)
   },
 
+  /** Partial update of an existing decision (PATCH /api/v1/decisions/:id). */
+  async updateDecision(id: string, payload: DecisionEditPayload): Promise<Decision> {
+    try {
+      return await fetchJSON<Decision>(`/api/v1/decisions/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      })
+    } catch {
+      // backend unreachable — patch the mock so the UI still reflects edits
+      const d = mockDashboard.decisions.find(x => x.id === id || x.reference === id)
+      if (d) {
+        Object.assign(d, {
+          ...(payload.title !== undefined && { title: payload.title }),
+          ...(payload.whatDecided !== undefined && { whatDecided: payload.whatDecided }),
+          ...(payload.rationale !== undefined && { whyDecided: payload.rationale }),
+          ...(payload.owner !== undefined && { owner: payload.owner }),
+          ...(payload.lifecycle !== undefined && { lifecycle: payload.lifecycle }),
+          ...(payload.nextReview !== undefined && { nextReview: payload.nextReview }),
+          ...(payload.project !== undefined && { project: payload.project }),
+          ...(payload.assumptions !== undefined && {
+            assumptions: payload.assumptions.map((a, i) => ({
+              id: a.id ?? `a-edit-${i}`, statement: a.statement,
+              confidence: a.confidence ?? 'Medium', status: 'Unverified' as const, description: a.description,
+            })),
+          }),
+        })
+        d.history = [...d.history, { date: new Date().toISOString().slice(0, 10), type: 'update' as const, label: 'Decision updated', detail: 'Edited via TRIPWIRE' }]
+        return clone(d)
+      }
+      throw new Error('decision not found')
+    }
+  },
+
   async getTripwires(): Promise<Tripwire[]> {
-    return delay(clone(mockDashboard.tripwires))
+    // Tripwires are embedded on decision docs; GET /tripwires flattens them.
+    try {
+      return await fetchJSON<Tripwire[]>('/api/v1/tripwires')
+    } catch {
+      return delay(clone(mockDashboard.tripwires))
+    }
+  },
+
+  /**
+   * Asks Gemini to derive tripwires from a decision's assumptions
+   * (POST /api/v1/tripwires/generate). Idempotent server-side: returns the
+   * existing tripwires if the decision already has them. No mock fallback —
+   * generation requires the live backend.
+   */
+  async generateTripwires(decisionId: string): Promise<Tripwire[]> {
+    const res = await fetchJSON<{ tripwires: Tripwire[] }>('/api/v1/tripwires/generate', {
+      method: 'POST',
+      body: JSON.stringify({ decisionId }),
+    })
+    return res.tripwires
   },
 
   async createTripwire(payload: NewTripwirePayload): Promise<Tripwire> {

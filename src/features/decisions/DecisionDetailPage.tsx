@@ -1,7 +1,9 @@
-import { ArrowLeft, ExternalLink, FileText, GitBranch, History, ShieldAlert, Zap } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowLeft, ExternalLink, FileText, GitBranch, History, Radar, ShieldAlert, Zap } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { HealthBadge, LifecycleBadge } from '../../components/ui/Badge'
 import { Panel } from '../../components/ui/PageHeader'
+import { Button } from '../../components/ui/Button'
 import { SkeletonPanel } from '../../components/ui/Skeleton'
 import { useAppData } from '../../services/store'
 import { useUI } from '../../app/uiContext'
@@ -12,11 +14,26 @@ const evidenceIcon = { jira: GitBranch, confluence: FileText, commit: GitBranch,
 export function DecisionDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { decisions, findings, loading } = useAppData()
+  const { decisions, findings, loading, generateTripwires } = useAppData()
   const { openPanel } = useUI()
+  const [scanning, setScanning] = useState(false)
+  const [scanError, setScanError] = useState<string | null>(null)
 
   const decision = decisions.find(d => d.id === id || d.reference === id)
   const relatedFindings = decision ? findings.filter(f => f.decisionId === decision.id) : []
+
+  const findTripwires = async () => {
+    if (!decision) return
+    setScanning(true)
+    setScanError(null)
+    try {
+      await generateTripwires(decision.id)
+    } catch (e) {
+      setScanError(e instanceof Error ? e.message : 'Tripwire generation failed')
+    } finally {
+      setScanning(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -190,11 +207,32 @@ export function DecisionDetailPage() {
       </div>
 
       {/* Tripwires */}
-      <Panel title="Tripwires" pad={false}>
+      <Panel
+        title={
+          <span className="flex items-center justify-between gap-3">
+            <span>Tripwires</span>
+            <Button
+              variant="subtle"
+              size="sm"
+              loading={scanning}
+              disabled={decision.assumptions.length === 0}
+              onClick={() => void findTripwires()}
+              icon={<Radar size={14} />}
+              title={decision.assumptions.length === 0 ? 'Add assumptions before scanning' : 'Ask Gemini to derive tripwires from this decision’s assumptions'}
+            >
+              Find Tripwires
+            </Button>
+          </span>
+        }
+        pad={false}
+      >
+        {scanError && (
+          <div className="border-b border-divider bg-danger-bg/60 px-5 py-2.5 text-[12.5px] text-danger-fg">{scanError}</div>
+        )}
         <table className="w-full text-left">
           <thead>
             <tr className="border-b border-divider">
-              {['Tripwire', 'Condition', 'Status', 'Last checked', 'Last result'].map(h => (
+              {['Tripwire', 'Condition', 'Source', 'Status', 'Last checked', 'Last result'].map(h => (
                 <th key={h} className="px-5 py-2.5 text-[11.5px] font-semibold uppercase tracking-wide text-ink-muted first:pl-5 last:pr-5">{h}</th>
               ))}
             </tr>
@@ -205,17 +243,38 @@ export function DecisionDetailPage() {
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2">
                     <Zap size={13} className={t.status === 'Fired' ? 'text-danger-fg' : 'text-action-blue'} />
-                    <span className="text-[13px] font-medium text-ink">{t.name}</span>
+                    <div>
+                      <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                        {t.name}
+                        {(t.evaluationScope ?? (t.dataSource === 'Manual' ? 'External' : 'Connected')) === 'External' && (
+                          <span className="rounded-full bg-warning-bg px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-warning-fg">
+                            External metrics
+                          </span>
+                        )}
+                      </div>
+                      {t.assumption && <div className="mt-0.5 max-w-[280px] truncate text-[11.5px] italic text-ink-muted">{t.assumption}</div>}
+                    </div>
                   </div>
                 </td>
-                <td className="px-5 py-3 text-[12.5px] text-ink-muted">{t.conditionSummary}</td>
+                <td className="px-5 py-3 text-[12.5px] text-ink-muted">
+                  {t.conditionSummary}
+                  {t.deadline && <div className="mt-0.5 text-[11.5px] text-ink-muted/70">by {t.deadline}</div>}
+                  {t.externalMetrics && (
+                    <div className="mt-1 max-w-[260px] text-[11.5px] text-warning-fg">Needs: {t.externalMetrics}</div>
+                  )}
+                </td>
+                <td className="px-5 py-3 text-[12.5px] text-ink-muted">{t.dataSource}</td>
                 <td className="px-5 py-3"><TripwirePill status={t.status} /></td>
                 <td className="px-5 py-3 text-[12.5px] text-ink-muted">{t.lastChecked}</td>
                 <td className="px-5 py-3 text-[12.5px] text-ink">{t.lastResult}</td>
               </tr>
             ))}
             {decision.tripwires.length === 0 && (
-              <tr><td colSpan={5} className="px-5 py-6 text-center text-[13px] text-ink-muted">No tripwires monitoring this decision.</td></tr>
+              <tr>
+                <td colSpan={6} className="px-5 py-6 text-center text-[13px] text-ink-muted">
+                  No tripwires monitoring this decision.{decision.assumptions.length > 0 && ' Use “Find Tripwires” to derive them from the assumptions above.'}
+                </td>
+              </tr>
             )}
           </tbody>
         </table>
