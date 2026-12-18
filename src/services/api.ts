@@ -1,5 +1,4 @@
 import type {
-  DashboardOverview,
   Decision,
   Finding,
   Tripwire,
@@ -7,6 +6,7 @@ import type {
 } from '../types'
 import { mockDashboard } from '../data/mockDashboard'
 import { apiUrl } from './backend'
+import { backendCall, isForge } from './forge'
 
 /**
  * API service layer.
@@ -34,6 +34,15 @@ function delay<T>(value: T, ms = LATENCY_MS): Promise<T> {
   return new Promise(resolve => setTimeout(() => resolve(value), ms))
 }
 
+export interface TenantInfo {
+  id: string
+  installationId?: string
+  siteUrl?: string
+  siteName?: string
+  status?: string
+  projectKey?: string
+}
+
 export interface NewDecisionPayload {
   title: string
   whatDecided: string
@@ -41,6 +50,7 @@ export interface NewDecisionPayload {
   owner: string
   lifecycle: Decision['lifecycle']
   reviewDate: string
+  project?: string
   jiraRefs: string[]
   confluenceRefs: string[]
   assumptions: { statement: string; confidence: 'High' | 'Medium' | 'Low'; description?: string }[]
@@ -71,6 +81,15 @@ export interface SyncResult {
 }
 
 async function fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
+  // Inside Forge, all backend traffic goes through the authenticated resolver
+  // proxy — the shared secret and cloudId are attached server-side and the
+  // browser never talks to the Go backend directly.
+  if (await isForge()) {
+    const method = init?.method ?? 'GET'
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+    return backendCall<T>(method, path, body)
+  }
+
   const res = await fetch(apiUrl(path), {
     headers: { 'Content-Type': 'application/json' },
     ...init,
@@ -108,14 +127,20 @@ export const api = {
   async syncJira(): Promise<SyncResult> {
     return fetchJSON<SyncResult>('/api/v1/integrations/jira/sync', { method: 'POST', body: '{}' })
   },
-  async getOverview(): Promise<DashboardOverview> {
-    return delay(clone(mockDashboard), 320)
+  /** Tenant/installation record for the caller — site name, sync project. */
+  async getTenantCurrent(): Promise<TenantInfo | null> {
+    try {
+      return await fetchJSON<TenantInfo>('/api/v1/tenants/current')
+    } catch {
+      return null
+    }
   },
 
   async getDecisions(): Promise<Decision[]> {
     try {
       return await fetchJSON<Decision[]>('/api/v1/decisions')
-    } catch {
+    } catch (e) {
+      if (await isForge()) throw e // real tenant — surface the error, never mock
       return delay(clone(mockDashboard.decisions))
     }
   },
@@ -123,7 +148,8 @@ export const api = {
   async getDecision(id: string): Promise<Decision | undefined> {
     try {
       return await fetchJSON<Decision>(`/api/v1/decisions/${encodeURIComponent(id)}`)
-    } catch {
+    } catch (e) {
+      if (await isForge()) throw e
       const d = mockDashboard.decisions.find(x => x.id === id || x.reference === id)
       return delay(d ? clone(d) : undefined, 180)
     }
@@ -133,9 +159,21 @@ export const api = {
     try {
       return await fetchJSON<Decision>('/api/v1/decisions', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          title: payload.title,
+          whatDecided: payload.whatDecided,
+          rationale: payload.rationale,
+          owner: payload.owner,
+          lifecycle: payload.lifecycle,
+          reviewDate: payload.reviewDate,
+          project: payload.project,
+          jiraRefs: payload.jiraRefs,
+          confluenceRefs: payload.confluenceRefs,
+          assumptions: payload.assumptions,
+        }),
       })
-    } catch {
+    } catch (e) {
+      if (await isForge()) throw e // never fabricate decisions for a real tenant
       // fall through to mock when the backend is unreachable
     }
     const decision: Decision = {
@@ -150,7 +188,7 @@ export const api = {
       createdAt: new Date().toISOString().slice(0, 10),
       lastReviewed: new Date().toISOString().slice(0, 10),
       nextReview: payload.reviewDate,
-      project: 'General',
+      project: payload.project || 'General',
       whatDecided: payload.whatDecided,
       whyDecided: payload.rationale,
       alternatives: [],
@@ -181,7 +219,8 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(payload),
       })
-    } catch {
+    } catch (e) {
+      if (await isForge()) throw e
       // backend unreachable — patch the mock so the UI still reflects edits
       const d = mockDashboard.decisions.find(x => x.id === id || x.reference === id)
       if (d) {
@@ -211,7 +250,8 @@ export const api = {
     // Tripwires are embedded on decision docs; GET /tripwires flattens them.
     try {
       return await fetchJSON<Tripwire[]>('/api/v1/tripwires')
-    } catch {
+    } catch (e) {
+      if (await isForge()) throw e
       return delay(clone(mockDashboard.tripwires))
     }
   },
@@ -250,13 +290,27 @@ export const api = {
   },
 
   async getFindings(): Promise<Finding[]> {
-    return delay(clone(mockDashboard.findings))
+    // Findings are embedded on decision docs; GET /findings flattens them.
+    try {
+      return await fetchJSON<Finding[]>('/api/v1/findings')
+    } catch (e) {
+      if (await isForge()) throw e
+      return delay(clone(mockDashboard.findings))
+    }
   },
 
   async updateFindingStatus(id: string, status: Finding['status']): Promise<Finding | undefined> {
-    const f = mockDashboard.findings.find(x => x.id === id)
-    if (f) f.status = status
-    return delay(f ? clone(f) : undefined, 200)
+    try {
+      return await fetchJSON<Finding>(`/api/v1/findings/${encodeURIComponent(id)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      })
+    } catch (e) {
+      if (await isForge()) throw e
+      const f = mockDashboard.findings.find(x => x.id === id)
+      if (f) f.status = status
+      return delay(f ? clone(f) : undefined, 200)
+    }
   },
 
   async getDiscovery(): Promise<DiscoveryCandidate[]> {
@@ -264,7 +318,8 @@ export const api = {
     // the server isn't running so the page still renders.
     try {
       return await fetchJSON<DiscoveryCandidate[]>('/api/v1/discovery')
-    } catch {
+    } catch (e) {
+      if (await isForge()) throw e
       return delay(clone(mockDashboard.discovery))
     }
   },

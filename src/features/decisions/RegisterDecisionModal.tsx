@@ -17,7 +17,7 @@ const errorCls = 'mt-1 text-[12px] text-danger-fg'
 
 export function RegisterDecisionModal() {
   const { registerOpen, setRegisterOpen } = useUI()
-  const { registerDecision } = useAppData()
+  const { registerDecision, projects, selectedProject } = useAppData()
 
   const [title, setTitle] = useState('')
   const [what, setWhat] = useState('')
@@ -25,6 +25,7 @@ export function RegisterDecisionModal() {
   const [owner, setOwner] = useState('')
   const [lifecycle, setLifecycle] = useState<LifecycleStatus>('Active')
   const [reviewDate, setReviewDate] = useState('')
+  const [project, setProject] = useState('')
   const [jiraRefs, setJiraRefs] = useState('')
   const [confluenceRefs, setConfluenceRefs] = useState('')
   const [assumptions, setAssumptions] = useState<AssumptionDraft[]>([emptyAssumption()])
@@ -34,7 +35,7 @@ export function RegisterDecisionModal() {
 
   const reset = () => {
     setTitle(''); setWhat(''); setRationale(''); setOwner('')
-    setLifecycle('Active'); setReviewDate('')
+    setLifecycle('Active'); setReviewDate(''); setProject('')
     setJiraRefs(''); setConfluenceRefs('')
     setAssumptions([emptyAssumption()]); setErrors({}); setSuccess(false)
   }
@@ -61,6 +62,9 @@ export function RegisterDecisionModal() {
       owner: owner.trim(),
       lifecycle,
       reviewDate,
+      // Default to the sidebar's project scope; the backend also derives the
+      // project from Jira refs when this is empty.
+      project: project.trim() || selectedProject || undefined,
       jiraRefs: jiraRefs.split(',').map(s => s.trim()).filter(Boolean),
       confluenceRefs: confluenceRefs.split(',').map(s => s.trim()).filter(Boolean),
       assumptions: assumptions
@@ -134,6 +138,21 @@ export function RegisterDecisionModal() {
               <label htmlFor="rd-review" className={labelCls}>Next review date <span className="text-danger-fg">*</span></label>
               <input id="rd-review" type="date" className={inputCls} value={reviewDate} onChange={e => setReviewDate(e.target.value)} />
               {errors.reviewDate && <p className={errorCls}>{errors.reviewDate}</p>}
+            </div>
+            <div>
+              <label htmlFor="rd-project" className={labelCls}>Project</label>
+              <input
+                id="rd-project"
+                className={inputCls}
+                value={project}
+                onChange={e => setProject(e.target.value)}
+                placeholder={selectedProject ?? 'e.g. NXP'}
+                list="rd-project-options"
+              />
+              <datalist id="rd-project-options">
+                {projects.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}
+              </datalist>
+              <p className="mt-1 text-[11.5px] text-ink-muted">Jira project key — defaults to the current filter or is derived from Jira refs.</p>
             </div>
           </div>
 

@@ -1,5 +1,4 @@
-import { AlertTriangle, Clock, ShieldAlert, TrendingDown, Unplug, UserX } from 'lucide-react'
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { AlertTriangle, Clock, ShieldAlert, UserX, Unplug } from 'lucide-react'
 import { PageHeader, Panel } from '../../components/ui/PageHeader'
 import { DataTable, type Column } from '../../components/ui/DataTable'
 import { SeverityBadge } from '../../components/ui/Badge'
@@ -78,28 +77,32 @@ export function DecisionDebtPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_3fr]">
-        <Panel title="Debt trend">
-          <div className="h-[220px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={trend} margin={{ top: 4, right: 4, left: -22, bottom: 0 }}>
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-ink-muted)' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: 'var(--color-ink-muted)' }} axisLine={false} tickLine={false} allowDecimals={false} />
-                <Tooltip
-                  cursor={{ fill: 'rgba(100,60,187,0.08)' }}
-                  contentStyle={{
-                    borderRadius: 10,
-                    border: '1px solid var(--color-line)',
-                    background: 'var(--color-white)',
-                    color: 'var(--color-ink)',
-                    fontSize: 12,
-                  }}
-                />
-                <Bar dataKey="value" fill="var(--color-brand-purple)" radius={[4, 4, 0, 0]} maxBarSize={34} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-muted">
-            <TrendingDown size={13} className="text-caution-fg" /> Debt items are trending upward over the last 6 months.
+        <Panel title="Debt by category">
+          {trend.length === 0 ? (
+            <p className="py-8 text-center text-[13px] text-ink-muted">No decision debt detected.</p>
+          ) : (
+            <ul className="space-y-3">
+              {trend.map(t => {
+                const max = Math.max(...trend.map(x => x.value), 1)
+                return (
+                  <li key={t.label}>
+                    <div className="flex items-center justify-between text-[12.5px]">
+                      <span className="font-medium text-ink">{t.label}</span>
+                      <span className="font-semibold text-ink tabular-nums">{t.value}</span>
+                    </div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-divider">
+                      <div
+                        className="h-full rounded-full bg-brand-purple"
+                        style={{ width: `${(t.value / max) * 100}%` }}
+                      />
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <p className="mt-3 text-[12px] text-ink-muted">
+            Computed live from overdue reviews, missing owners, invalidated assumptions, unresolved findings and unmonitored decisions.
           </p>
         </Panel>
 

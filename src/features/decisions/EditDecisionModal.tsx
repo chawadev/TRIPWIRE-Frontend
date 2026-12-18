@@ -15,7 +15,7 @@ const labelCls = 'mb-1.5 block text-[12.5px] font-medium text-ink'
 const errorCls = 'mt-1 text-[12px] text-danger-fg'
 
 export function EditDecisionModal({ decision, onClose }: { decision: Decision | null; onClose: () => void }) {
-  const { updateDecision } = useAppData()
+  const { updateDecision, projects } = useAppData()
 
   const [title, setTitle] = useState('')
   const [what, setWhat] = useState('')
@@ -149,7 +149,10 @@ export function EditDecisionModal({ decision, onClose }: { decision: Decision | 
             </div>
             <div>
               <label htmlFor="ed-project" className={labelCls}>Project</label>
-              <input id="ed-project" className={inputCls} value={project} onChange={e => setProject(e.target.value)} />
+              <input id="ed-project" className={inputCls} value={project} onChange={e => setProject(e.target.value)} list="ed-project-options" />
+              <datalist id="ed-project-options">
+                {projects.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}
+              </datalist>
             </div>
           </div>
 

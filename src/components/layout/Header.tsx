@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Bell, ChevronRight, Command, FileText, GitBranch, Menu, Moon, Search, Settings,
-  Sun, LogOut, User, Zap, type LucideIcon,
+  AlertTriangle, Bell, ChevronRight, Command, Compass, FileText, GitBranch, Menu, Moon, Search,
+  Settings, Sun, LogOut, User, Zap, CalendarClock, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -30,12 +30,46 @@ interface SearchResult {
   health?: HealthStatus
 }
 
-const notifications = [
-  { id: 'n1', icon: Zap, title: 'Tripwire fired', detail: 'MTN integration deadline missed', time: '12 min ago', unread: true },
-  { id: 'n2', icon: GitBranch, title: 'Decision updated', detail: 'Merchant dashboard scope changed', time: '1 hr ago', unread: true },
-  { id: 'n3', icon: FileText, title: 'Finding acknowledged', detail: 'Duplicate transaction risk', time: '3 hrs ago', unread: false },
-  { id: 'n4', icon: Bell, title: 'Review due soon', detail: 'Airtel secondary provider — 9 days', time: 'Yesterday', unread: false },
-]
+interface Notification {
+  id: string
+  icon: LucideIcon
+  title: string
+  detail: string
+  time: string
+  href?: string
+}
+
+/** Derive notifications from real tenant data — fired tripwires, new
+ *  findings, reviews due soon and pending discovery candidates. */
+function buildNotifications(
+  tripwires: { id: string; name: string; decisionTitle: string; status: string; lastResult?: string }[],
+  findings: { id: string; title: string; decisionTitle: string; status: string; detectedAt: string }[],
+  decisions: { id: string; title: string; nextReview: string }[],
+  discovery: { id: string; statement: string; status: string }[],
+): Notification[] {
+  const out: Notification[] = []
+  const today = new Date().toISOString().slice(0, 10)
+  for (const t of tripwires.filter(t => t.status === 'Fired')) {
+    out.push({ id: `tw-${t.id}`, icon: Zap, title: 'Tripwire fired', detail: `${t.name} — ${t.decisionTitle}`, time: t.lastResult || '', href: '/tripwires' })
+  }
+  for (const f of findings.filter(f => f.status === 'New')) {
+    out.push({ id: `f-${f.id}`, icon: AlertTriangle, title: 'New finding', detail: `${f.title} — ${f.decisionTitle}`, time: f.detectedAt.slice(0, 10), href: `/findings/${f.id}` })
+  }
+  for (const d of decisions.filter(d => d.nextReview && d.nextReview >= today && d.nextReview <= addDays(today, 14))) {
+    out.push({ id: `r-${d.id}`, icon: CalendarClock, title: 'Review due soon', detail: `${d.title} — ${d.nextReview}`, time: '', href: `/decisions/${d.id}` })
+  }
+  const pending = discovery.filter(c => c.status === 'Pending').length
+  if (pending > 0) {
+    out.push({ id: 'dc-pending', icon: Compass, title: 'Discovery candidates', detail: `${pending} candidate${pending === 1 ? '' : 's'} awaiting review`, time: '', href: '/discovery' })
+  }
+  return out.slice(0, 8)
+}
+
+function addDays(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
 
 function SearchBar() {
   const [query, setQuery] = useState('')
@@ -151,7 +185,13 @@ function SearchBar() {
 
 function NotificationBell() {
   const [open, setOpen] = useState(false)
-  const unread = notifications.filter(n => n.unread).length
+  const navigate = useNavigate()
+  const { tripwires, findings, decisions, discovery } = useAppData()
+  const notifications = useMemo(
+    () => buildNotifications(tripwires, findings, decisions, discovery),
+    [tripwires, findings, decisions, discovery],
+  )
+  const unread = notifications.length // session-scoped: opening the panel marks nothing persistently
   return (
     <Dropdown
       open={open}
@@ -161,7 +201,7 @@ function NotificationBell() {
       trigger={
         <button
           onClick={() => setOpen(v => !v)}
-          aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
+          aria-label={`Notifications${unread ? `, ${unread} items` : ''}`}
           className="relative flex h-9 w-9 items-center justify-center rounded-[10px] text-ink-muted transition-colors hover:bg-ink/[0.05] hover:text-ink"
         >
           <Bell size={17} />
@@ -171,25 +211,23 @@ function NotificationBell() {
     >
       <div className="flex items-center justify-between px-2.5 pb-1 pt-1.5">
         <span className="text-[12px] font-semibold uppercase tracking-wide text-ink-muted">Notifications</span>
-        <button className="text-[12px] font-medium text-action-blue hover:underline">Mark all read</button>
       </div>
       <div className="max-h-80 overflow-y-auto">
-        {notifications.map(n => (
+        {notifications.length === 0 ? (
+          <div className="px-3 py-6 text-center text-[12.5px] text-ink-muted">Nothing needs attention right now.</div>
+        ) : notifications.map(n => (
           <button
             key={n.id}
-            onClick={() => setOpen(false)}
+            onClick={() => { setOpen(false); if (n.href) navigate(n.href) }}
             className="flex w-full items-start gap-3 rounded-lg px-2.5 py-2.5 text-left transition-colors hover:bg-canvas"
           >
-            <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${n.unread ? 'bg-blue-soft text-action-blue' : 'bg-canvas text-ink-muted'}`}>
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-soft text-action-blue">
               <n.icon size={13} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-2">
-                <span className="truncate text-[13px] font-medium text-ink">{n.title}</span>
-                {n.unread && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-action-blue" />}
-              </span>
+              <span className="block truncate text-[13px] font-medium text-ink">{n.title}</span>
               <span className="block truncate text-[12px] text-ink-muted">{n.detail}</span>
-              <span className="mt-0.5 block text-[11px] text-ink-muted/70">{n.time}</span>
+              {n.time && <span className="mt-0.5 block text-[11px] text-ink-muted/70">{n.time}</span>}
             </span>
           </button>
         ))}
@@ -201,6 +239,15 @@ function NotificationBell() {
 function ProfileMenu() {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
+  const { user, site } = useAppData()
+  const displayName = user?.displayName || 'TRIPWIRE user'
+  const initials = displayName
+    .split(/\s+/)
+    .map(w => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
   return (
     <Dropdown
       open={open}
@@ -213,13 +260,13 @@ function ProfileMenu() {
           aria-label="Account menu"
           className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-purple to-action-blue text-[12px] font-semibold text-on-accent ring-2 ring-white transition-transform hover:scale-[1.03]"
         >
-          NC
+          {initials || <User size={14} />}
         </button>
       }
     >
       <div className="border-b border-divider px-3 py-2.5">
-        <div className="text-[13px] font-semibold text-ink">Nia Cole</div>
-        <div className="text-[12px] text-ink-muted">Engineering Manager</div>
+        <div className="truncate text-[13px] font-semibold text-ink">{displayName}</div>
+        <div className="truncate text-[12px] text-ink-muted">{site?.siteName || 'Connected workspace'}</div>
       </div>
       <div className="p-1">
         <DropdownItem icon={<User size={14} />} onClick={() => { setOpen(false); navigate('/settings') }}>Profile</DropdownItem>
@@ -249,6 +296,8 @@ function ThemeToggle() {
 export function Header() {
   const location = useLocation()
   const { setMobileNavOpen } = useUI()
+  const { site } = useAppData()
+  const workspaceName = site?.siteName || 'Workspace'
   const page = location.pathname.startsWith('/decisions/')
     ? 'Decision detail'
     : location.pathname.match(/^\/findings\/(.+)/)
@@ -266,7 +315,7 @@ export function Header() {
       </button>
 
       <nav aria-label="Breadcrumb" className="hidden items-center gap-1.5 text-[13px] sm:flex">
-        <span className="font-medium text-ink-muted">Nexora Technologies</span>
+        <span className="font-medium text-ink-muted">{workspaceName}</span>
         <ChevronRight size={13} className="text-ink-muted/50" />
         <span className="font-semibold text-ink">{page}</span>
       </nav>

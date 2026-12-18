@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import { Plus } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { MetricCard } from '../../components/ui/MetricCard'
 import { SkeletonCard, SkeletonPanel, SkeletonTable } from '../../components/ui/Skeleton'
@@ -14,8 +13,6 @@ import { useUI } from '../../app/uiContext'
 export function OverviewPage() {
   const { overview, loading } = useAppData()
   const { setRegisterOpen } = useUI()
-  const [params] = useSearchParams()
-  const period = params.get('period') ?? 'Last 30 days'
 
   const metrics = useMemo(() => overview?.metrics ?? [], [overview])
 
@@ -25,17 +22,9 @@ export function OverviewPage() {
         title="Decision Overview"
         subtitle="Monitor the health of your organisation's technical and product decisions."
         actions={
-          <>
-            <Button variant="secondary" size="md">
-              <span className="text-ink-muted">{period}</span>
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                <path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </Button>
-            <Button variant="primary" onClick={() => setRegisterOpen(true)} icon={<Plus size={15} />}>
-              Register Decision
-            </Button>
-          </>
+          <Button variant="primary" onClick={() => setRegisterOpen(true)} icon={<Plus size={15} />}>
+            Register Decision
+          </Button>
         }
       />
 

@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
 import {
   LayoutDashboard, GitBranch, Zap, Search, Compass, Landmark, Settings, Server,
-  Building2, ChevronDown,
+  Layers, ChevronDown, FolderKanban,
 } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { CountBadge } from '../ui/Badge'
@@ -11,75 +11,26 @@ import { useState } from 'react'
 import { useAppData } from '../../services/store'
 import { useUI } from '../../app/uiContext'
 
-const navItems = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/decisions', label: 'Decisions', icon: GitBranch },
-  { to: '/tripwires', label: 'Tripwires', icon: Zap, badge: 3 },
-  { to: '/findings', label: 'Findings', icon: Search, badge: 5 },
-  { to: '/discovery', label: 'Discovery', icon: Compass },
-  { to: '/debt', label: 'Decision Debt', icon: Landmark },
-]
-
-function NavItem({ to, label, icon: Icon, end, badge, onClick }: {
-  to: string; label: string; icon: typeof LayoutDashboard; end?: boolean; badge?: number; onClick?: () => void
-}) {
-  return (
-    <NavLink
-      to={to}
-      end={end}
-      onClick={onClick}
-      className={({ isActive }) =>
-        `group relative flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] font-medium transition-colors duration-150
-        ${isActive ? 'bg-purple-soft text-brand-purple' : 'text-ink-muted hover:bg-ink/[0.04] hover:text-ink'}`
-      }
-    >
-      {({ isActive }) => (
-        <>
-          {isActive && (
-            <motion.span
-              layoutId="nav-indicator"
-              className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-brand-purple"
-              transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-            />
-          )}
-          <Icon size={16} strokeWidth={2} className={isActive ? 'text-brand-purple' : 'text-ink-muted group-hover:text-ink'} />
-          <span className="flex-1">{label}</span>
-          {badge ? <CountBadge count={badge} active={isActive} /> : null}
-        </>
-      )}
-    </NavLink>
-  )
-}
-
-function WorkspaceHealth() {
-  const { overview } = useAppData()
-  const score = overview?.workspaceHealth ?? 72
-  return (
-    <div className="rounded-[12px] border border-line bg-white/70 p-3.5">
-      <div className="flex items-center justify-between">
-        <span className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-muted">Workspace Health</span>
-        <span className="text-[11px] font-medium text-ink-muted">{overview?.workspaceHealthLabel ?? 'Needs attention'}</span>
-      </div>
-      <div className="mt-2 flex items-baseline gap-1.5">
-        <span className="text-[22px] font-semibold leading-none text-ink tabular-nums">{score}</span>
-        <span className="text-[12px] text-ink-muted">/ 100</span>
-      </div>
-      <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-divider">
-        <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${score}%` }}
-          transition={{ duration: 0.9, ease: 'easeOut', delay: 0.4 }}
-          className="h-full rounded-full bg-gradient-to-r from-brand-purple to-action-blue"
-        />
-      </div>
-    </div>
-  )
-}
-
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  const [wsOpen, setWsOpen] = useState(false)
+  const [projOpen, setProjOpen] = useState(false)
   const { setMobileNavOpen } = useUI()
   const close = () => { onNavigate?.(); setMobileNavOpen(false) }
+  const { projects, selectedProject, setSelectedProject, site, tripwires, findings } = useAppData()
+
+  const firedCount = tripwires.filter(t => t.status === 'Fired').length
+  const newFindings = findings.filter(f => f.status === 'New').length
+
+  const navItems = [
+    { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+    { to: '/decisions', label: 'Decisions', icon: GitBranch },
+    { to: '/tripwires', label: 'Tripwires', icon: Zap, badge: firedCount },
+    { to: '/findings', label: 'Findings', icon: Search, badge: newFindings },
+    { to: '/discovery', label: 'Discovery', icon: Compass },
+    { to: '/debt', label: 'Decision Debt', icon: Landmark },
+  ]
+
+  const selected = projects.find(p => p.key === selectedProject)
+  const scopeLabel = selectedProject ? selected?.name || selectedProject : 'All projects'
 
   return (
     <div className="flex h-full flex-col">
@@ -87,51 +38,143 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <Logo />
       </div>
 
+      {/* Project scope — filters every page. Lists the installation's real
+          Jira projects inside Forge; derived keys when developing locally. */}
       <div className="px-3">
         <Dropdown
-          open={wsOpen}
-          onClose={() => setWsOpen(false)}
+          open={projOpen}
+          onClose={() => setProjOpen(false)}
           width="w-full"
           trigger={
             <button
-              onClick={() => setWsOpen(v => !v)}
+              onClick={() => setProjOpen(v => !v)}
               className="flex w-full items-center gap-2.5 rounded-[10px] border border-line bg-white/80 px-3 py-2 text-left transition-colors hover:border-ink-muted/30"
+              title={site?.siteName ? `Workspace: ${site.siteName}` : undefined}
             >
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-soft text-brand-purple">
-                <Building2 size={14} />
+                <FolderKanban size={14} />
               </span>
-              <span className="flex-1 truncate text-[13px] font-semibold text-ink">Nexora Technologies</span>
-              <ChevronDown size={14} className={`text-ink-muted transition-transform ${wsOpen ? 'rotate-180' : ''}`} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold text-ink">{scopeLabel}</span>
+                <span className="block truncate text-[10.5px] text-ink-muted">
+                  {selectedProject ? 'Project filter' : `${projects.length} project${projects.length === 1 ? '' : 's'} · All`}
+                </span>
+              </span>
+              <ChevronDown size={14} className={`shrink-0 text-ink-muted transition-transform ${projOpen ? 'rotate-180' : ''}`} />
             </button>
           }
         >
-          <DropdownLabel>Workspaces</DropdownLabel>
-          <DropdownItem onClick={() => setWsOpen(false)}>
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-purple-soft text-[10px] font-bold text-brand-purple">NX</span>
-            Nexora Technologies
+          <DropdownLabel>Scope</DropdownLabel>
+          <DropdownItem onClick={() => { setSelectedProject(null); setProjOpen(false) }}>
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-canvas text-ink-muted">
+              <Layers size={12} />
+            </span>
+            <span>
+              <span className="block text-[13px] font-medium text-ink">All projects</span>
+              <span className="block text-[11px] text-ink-muted">Everything TRIPWIRE tracks</span>
+            </span>
+            {!selectedProject && <span className="ml-auto text-[11px] font-semibold text-brand-purple">●</span>}
           </DropdownItem>
-          <DropdownItem onClick={() => setWsOpen(false)}>
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-soft text-[10px] font-bold text-action-blue">NX</span>
-            Nexora Sandbox
-          </DropdownItem>
-          <DropdownItem onClick={() => setWsOpen(false)}>
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-canvas text-[10px] font-bold text-ink-muted">+</span>
-            Create workspace
-          </DropdownItem>
+          {projects.map(p => (
+            <DropdownItem key={p.key} onClick={() => { setSelectedProject(p.key); setProjOpen(false) }}>
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-purple-soft text-[10px] font-bold text-brand-purple">
+                {p.key.slice(0, 2)}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-medium text-ink">{p.name}</span>
+                <span className="block text-[11px] text-ink-muted">{p.key}</span>
+              </span>
+              {selectedProject === p.key && <span className="ml-auto text-[11px] font-semibold text-brand-purple">●</span>}
+            </DropdownItem>
+          ))}
+          {projects.length === 0 && (
+            <div className="px-3 py-2 text-[12px] text-ink-muted">
+              No projects yet — sync one from the Discovery page.
+            </div>
+          )}
         </Dropdown>
       </div>
 
       <nav className="mt-4 flex-1 space-y-0.5 overflow-y-auto px-3" aria-label="Primary">
         {navItems.map(item => (
-          <NavItem key={item.to} {...item} onClick={close} />
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            onClick={close}
+            className={({ isActive }) =>
+              `group relative flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] font-medium transition-colors duration-150
+              ${isActive ? 'bg-purple-soft text-brand-purple' : 'text-ink-muted hover:bg-ink/[0.04] hover:text-ink'}`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                {isActive && (
+                  <motion.span
+                    layoutId="nav-indicator"
+                    className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-brand-purple"
+                    transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                  />
+                )}
+                <item.icon size={16} strokeWidth={2} className={isActive ? 'text-brand-purple' : 'text-ink-muted group-hover:text-ink'} />
+                <span className="flex-1">{item.label}</span>
+                {item.badge ? <CountBadge count={item.badge} active={isActive} /> : null}
+              </>
+            )}
+          </NavLink>
         ))}
         <div className="my-3 border-t border-divider" />
-        <NavItem to="/settings" label="Settings" icon={Settings} onClick={close} />
-        <NavItem to="/backend" label="Backend" icon={Server} onClick={close} />
+        <NavLink
+          to="/settings"
+          onClick={close}
+          className={({ isActive }) =>
+            `group relative flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] font-medium transition-colors duration-150
+            ${isActive ? 'bg-purple-soft text-brand-purple' : 'text-ink-muted hover:bg-ink/[0.04] hover:text-ink'}`
+          }
+        >
+          <Settings size={16} className="text-ink-muted" />
+          <span>Settings</span>
+        </NavLink>
+        <NavLink
+          to="/backend"
+          onClick={close}
+          className={({ isActive }) =>
+            `group relative flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] font-medium transition-colors duration-150
+            ${isActive ? 'bg-purple-soft text-brand-purple' : 'text-ink-muted hover:bg-ink/[0.04] hover:text-ink'}`
+          }
+        >
+          <Server size={16} className="text-ink-muted" />
+          <span>Backend</span>
+        </NavLink>
       </nav>
 
-      <div className="px-3 pb-4 pt-2">
-        <WorkspaceHealth />
+      <WorkspaceHealth />
+    </div>
+  )
+}
+
+function WorkspaceHealth() {
+  const { overview } = useAppData()
+  const score = overview?.workspaceHealth ?? 0
+  return (
+    <div className="px-3 pb-4 pt-2">
+      <div className="rounded-[12px] border border-line bg-white/70 p-3.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-muted">Workspace Health</span>
+          <span className="text-[11px] font-medium text-ink-muted">{overview?.workspaceHealthLabel ?? '—'}</span>
+        </div>
+        <div className="mt-2 flex items-baseline gap-1.5">
+          <span className="text-[22px] font-semibold leading-none text-ink tabular-nums">{score}</span>
+          <span className="text-[12px] text-ink-muted">/ 100</span>
+        </div>
+        <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-divider">
+          <motion.div
+            initial={{ width: 0 }}
+            animate={{ width: `${score}%` }}
+            transition={{ duration: 0.9, ease: 'easeOut', delay: 0.4 }}
+            className="h-full rounded-full bg-gradient-to-r from-brand-purple to-action-blue"
+          />
+        </div>
       </div>
     </div>
   )

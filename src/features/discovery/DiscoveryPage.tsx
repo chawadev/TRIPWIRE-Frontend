@@ -6,6 +6,8 @@ import { Modal } from '../../components/ui/Modal'
 import { SkeletonPanel } from '../../components/ui/Skeleton'
 import { useAppData } from '../../services/store'
 import { api, type SyncResult } from '../../services/api'
+import { isForge } from '../../services/forge'
+import { ProjectSyncPanel } from './ProjectSyncPanel'
 import type { DiscoveryCandidate } from '../../types'
 
 // The sync pipeline has distinct stages; we cycle through them as a loading
@@ -32,6 +34,10 @@ export function DiscoveryPage() {
   const [stage, setStage] = useState(0)
   const [result, setResult] = useState<SyncResult | null>(null)
   const [syncError, setSyncError] = useState<string | null>(null)
+  // Inside Forge the sync flow is project-based (resolver → Jira asApp →
+  // backend); standalone dev keeps the direct "Sync Jira" button.
+  const [forgeMode, setForgeMode] = useState<boolean | null>(null)
+  useEffect(() => { void isForge().then(setForgeMode) }, [])
 
   // Edit modal state
   const [editing, setEditing] = useState<DiscoveryCandidate | null>(null)
@@ -105,16 +111,20 @@ export function DiscoveryPage() {
         title="Discovery"
         subtitle="Potential decisions found in Jira and Confluence that aren't formally registered yet. Human approval is required before a candidate becomes a decision."
         actions={
-          <Button
-            variant="primary"
-            icon={<RefreshCw size={15} className={syncing ? 'animate-spin' : ''} />}
-            loading={syncing}
-            onClick={handleSync}
-          >
-            {syncing ? 'Syncing…' : 'Sync Jira'}
-          </Button>
+          forgeMode === false ? (
+            <Button
+              variant="primary"
+              icon={<RefreshCw size={15} className={syncing ? 'animate-spin' : ''} />}
+              loading={syncing}
+              onClick={handleSync}
+            >
+              {syncing ? 'Syncing…' : 'Sync Jira'}
+            </Button>
+          ) : undefined
         }
       />
+
+      {forgeMode && <ProjectSyncPanel onSynced={() => void refresh()} />}
 
       {syncing && (
         <div className="flex items-center gap-3 rounded-[14px] border border-brand-purple/25 bg-purple-soft/60 px-5 py-4">

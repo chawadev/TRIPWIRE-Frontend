@@ -1,6 +1,9 @@
-import { CheckCircle2, CircleDashed, Plug } from 'lucide-react'
+import { CheckCircle2, CircleDashed, Compass, Server, Zap } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { PageHeader, Panel } from '../../components/ui/PageHeader'
-import { Button } from '../../components/ui/Button'
+import { useAppData } from '../../services/store'
+import { isForge } from '../../services/forge'
+import { useEffect, useState } from 'react'
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -14,9 +17,9 @@ function Section({ title, description, children }: { title: string; description?
 function Row({ label, value, action }: { label: string; value: string; action?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-4 rounded-[10px] border border-line bg-canvas/40 px-4 py-3">
-      <div>
+      <div className="min-w-0">
         <div className="text-[13.5px] font-medium text-ink">{label}</div>
-        <div className="text-[12px] text-ink-muted">{value}</div>
+        <div className="truncate text-[12px] text-ink-muted">{value}</div>
       </div>
       {action}
     </div>
@@ -33,6 +36,12 @@ function StatusDot({ ok, label }: { ok: boolean; label: string }) {
 }
 
 export function SettingsPage() {
+  const { site, projects, selectedProject, user } = useAppData()
+  const [inForge, setInForge] = useState<boolean | null>(null)
+  useEffect(() => { void isForge().then(setInForge) }, [])
+
+  const selectedProjectName = projects.find(p => p.key === selectedProject)?.name
+
   return (
     <div className="space-y-5">
       <PageHeader title="Settings" subtitle="Workspace configuration, integrations and monitoring preferences." />
@@ -41,37 +50,79 @@ export function SettingsPage() {
         <Section title="Integrations" description="Connected sources that feed TRIPWIRE's monitoring and discovery.">
           <Row
             label="Jira"
-            value="Connected as nexora.atlassian.net · Last sync 12 min ago"
-            action={<StatusDot ok label="Healthy" />}
+            value={
+              inForge
+                ? `Connected via Atlassian Forge${site?.siteName ? ` · ${site.siteName}` : ''} — read-only project, issue and comment access`
+                : 'Local development credentials (APP_ENV=development)'
+            }
+            action={<StatusDot ok label="Connected" />}
           />
           <Row
             label="Confluence"
-            value="Connected · Last sync 1 hr ago · 3 stale pages flagged"
-            action={<StatusDot ok={false} label="Degraded" />}
+            value="Not connected — Confluence evidence is not collected yet"
+            action={<StatusDot ok={false} label="Not connected" />}
           />
           <Row
             label="GitHub"
-            value="Not connected — commit evidence unavailable"
-            action={<Button variant="secondary" size="sm" icon={<Plug size={13} />}>Connect</Button>}
+            value="Not connected — commit evidence is not collected yet"
+            action={<StatusDot ok={false} label="Not connected" />}
           />
         </Section>
 
         <Section title="Workspace">
-          <Row label="Organisation name" value="Nexora Technologies" action={<Button variant="secondary" size="sm">Edit</Button>} />
-          <Row label="Default review period" value="Every 90 days" action={<Button variant="secondary" size="sm">Edit</Button>} />
-          <Row label="Monitoring frequency" value="Tripwires checked every 15 minutes" action={<Button variant="secondary" size="sm">Edit</Button>} />
+          <Row label="Site" value={site?.siteName || 'Local development workspace'} />
+          {site?.siteUrl && (
+            <Row
+              label="Site URL"
+              value={site.siteUrl}
+              action={
+                <a href={site.siteUrl} target="_blank" rel="noreferrer" className="text-[12px] font-medium text-action-blue hover:underline">
+                  Open
+                </a>
+              }
+            />
+          )}
+          <Row
+            label="Discovery project"
+            value={selectedProject ? `${selectedProjectName || selectedProject} (${selectedProject})` : 'All projects — choose one in the sidebar or on the Discovery page'}
+            action={
+              <Link to="/discovery" className="text-[12px] font-medium text-action-blue hover:underline">
+                Manage
+              </Link>
+            }
+          />
+          <Row label="Signed in as" value={user?.displayName || 'Local developer (no Forge session)'} />
         </Section>
 
-        <Section title="Team">
-          <Row label="Decision owners" value="5 members · Amara Osei, Daniel Kim, Priya Nair, Sara Lindqvist, Tom Becker" action={<Button variant="secondary" size="sm">Manage</Button>} />
-          <Row label="User roles" value="Admin, Editor, Viewer" action={<Button variant="secondary" size="sm">Manage</Button>} />
-          <Row label="Notifications" value="Email + in-app for fired tripwires and critical findings" action={<Button variant="secondary" size="sm">Edit</Button>} />
+        <Section title="Discovery & AI" description="How TRIPWIRE finds and analyses decisions.">
+          <Row
+            label="Decision discovery"
+            value="Manual sync from the Discovery page — Jira issues and comments are analysed by Gemini for decision candidates"
+            action={<Compass size={15} className="text-ink-muted" />}
+          />
+          <Row
+            label="AI provider"
+            value="Gemini — API key stays on the backend and is never exposed to the client"
+            action={<StatusDot ok label="Configured" />}
+          />
+          <Row
+            label="Tripwire generation"
+            value="Gemini derives monitorable conditions from each decision's assumptions"
+            action={<Zap size={15} className="text-ink-muted" />}
+          />
         </Section>
 
-        <Section title="AI configuration">
-          <Row label="Provider" value="Configured via backend · keys never exposed to the client" action={<StatusDot ok label="Active" />} />
-          <Row label="Extraction model" value="Set server-side by workspace admin" action={<Button variant="secondary" size="sm">View</Button>} />
-          <Row label="Discovery scanning" value="Weekly scan of Jira + Confluence for decision candidates" action={<Button variant="secondary" size="sm">Edit</Button>} />
+        <Section title="Monitoring">
+          <Row
+            label="Tripwire evaluation"
+            value="Tripwires are defined with their evaluation method; connected sources (Jira) can be checked, external metrics are listed as requirements"
+            action={<Server size={15} className="text-ink-muted" />}
+          />
+          <Row
+            label="Data isolation"
+            value="All records are scoped to this installation — other Atlassian sites cannot see your data"
+            action={<StatusDot ok label="Enforced" />}
+          />
         </Section>
       </div>
     </div>
