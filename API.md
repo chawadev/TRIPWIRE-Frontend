@@ -471,7 +471,7 @@ for the backend:
 2. **Split it:** overview returns only aggregates (`metrics`,
    `healthBreakdown`, `activity`, `criticalDecisions`, `workspaceHealth`,
    `debtTrend`), and the list endpoints serve the arrays. In that case the
-   frontend needs a small change so `overview.decisions` etc. aren't required —
+   frontend needs a small change so `overview.decisions` etc. arenclear't required —
    or the backend can keep returning them anyway; extra fields are harmless.
 
 Safest: return the complete `DashboardOverview` as documented; the frontend

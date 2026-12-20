@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Play } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
+import { Button } from '../../components/ui/Button'
 import { DataTable, type Column } from '../../components/ui/DataTable'
 import { FindingStatusBadge, SeverityBadge } from '../../components/ui/Badge'
 import { SkeletonTable } from '../../components/ui/Skeleton'
@@ -10,10 +12,31 @@ import type { Finding, FindingStatus } from '../../types'
 const statusFilters: ('All' | FindingStatus)[] = ['All', 'New', 'Acknowledged', 'Snoozed', 'Resolved']
 
 export function FindingsPage() {
-  const { findings, loading } = useAppData()
+  const { findings, loading, evaluateTripwires } = useAppData()
   const navigate = useNavigate()
   const [status, setStatus] = useState<'All' | FindingStatus>('All')
   const [query, setQuery] = useState('')
+  const [evaluating, setEvaluating] = useState(false)
+  const [evalResult, setEvalResult] = useState<string | null>(null)
+  const [evalError, setEvalError] = useState<string | null>(null)
+
+  const runEvaluation = async () => {
+    setEvaluating(true)
+    setEvalResult(null)
+    setEvalError(null)
+    try {
+      const sum = await evaluateTripwires()
+      setEvalResult(
+        `Evaluated ${sum.evaluated} tripwire${sum.evaluated === 1 ? '' : 's'} — ` +
+        `${sum.violated} violated, ${sum.resolved} resolved, ${sum.unknown} unknown` +
+        (sum.failed ? `, ${sum.failed} failed` : ''),
+      )
+    } catch (e) {
+      setEvalError(e instanceof Error ? e.message : 'Evaluation failed')
+    } finally {
+      setEvaluating(false)
+    }
+  }
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -56,7 +79,20 @@ export function FindingsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Findings" subtitle="Evidence-backed changes affecting organisational decisions." />
+      <PageHeader
+        title="Findings"
+        subtitle="Evidence-backed changes affecting organisational decisions."
+        actions={
+          <Button variant="primary" size="sm" icon={<Play size={14} />} loading={evaluating} onClick={runEvaluation}>
+            Evaluate All Tripwires
+          </Button>
+        }
+      />
+      {(evalResult || evalError) && (
+        <div className={`rounded-[10px] border px-4 py-2.5 text-[13px] ${evalError ? 'border-red-200 bg-red-50 text-red-700' : 'border-line bg-canvas/60 text-ink'}`}>
+          {evalError ?? evalResult}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1 rounded-[10px] border border-line bg-white p-1">

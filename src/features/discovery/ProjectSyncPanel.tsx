@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2, ExternalLink, FolderKanban, GitBranch, Loader2,
   Lock, Search, ShieldCheck, TriangleAlert, Zap,
@@ -24,7 +24,7 @@ const PROJECT_TYPE_LABELS: Record<string, string> = {
  * iframe — it drives the whole "connect Jira → pick project → sync" flow
  * through resolvers, so no credentials or project keys are ever typed.
  */
-export function ProjectSyncPanel({ onSynced }: { onSynced: () => void }) {
+export function ProjectSyncPanel({ onSynced, preferredKey }: { onSynced: () => void; preferredKey?: string }) {
   const [ctx, setCtx] = useState<ForgeContext | null>(null)
   const [state, setState] = useState<LoadState>('loading')
   const [projects, setProjects] = useState<ForgeProject[]>([])
@@ -89,15 +89,18 @@ export function ProjectSyncPanel({ onSynced }: { onSynced: () => void }) {
     }
   }
 
-  const runSync = async () => {
-    if (!selectedKey) return
+  const runSync = async (key?: string) => {
+    const k = key ?? selectedKey
+    if (!k) return
     setSyncing(true)
     setSyncResult(null)
     setSyncError(null)
     try {
       // Persist the choice on the tenant record, then run the pipeline.
-      await selectProject(selectedKey)
-      const res = await syncProject(selectedKey)
+      // selectProject stores projectKey — that's what lets future page
+      // loads auto-sync without asking again.
+      await selectProject(k)
+      const res = await syncProject(k)
       setSyncResult(res)
       onSynced()
     } catch (e) {
@@ -106,6 +109,23 @@ export function ProjectSyncPanel({ onSynced }: { onSynced: () => void }) {
       setSyncing(false)
     }
   }
+
+  // Auto-sync on load: once projects are known, pick the connected project
+  // (tenant.projectKey, passed down as preferredKey) — or the only project
+  // when there's just one — and start discovery immediately. The user can
+  // still pick a different project and re-sync manually.
+  const autoRan = useRef(false)
+  useEffect(() => {
+    if (state !== 'ready' || autoRan.current || syncing) return
+    const target =
+      projects.find(p => p.key.toUpperCase() === (preferredKey ?? '').toUpperCase()) ??
+      (projects.length === 1 ? projects[0] : undefined)
+    if (!target) return
+    autoRan.current = true
+    void select(target) // highlights the card + loads its details
+    void runSync(target.key)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, projects, preferredKey])
 
   return (
     <Panel title="Connect your Jira project">
@@ -264,6 +284,13 @@ export function ProjectSyncPanel({ onSynced }: { onSynced: () => void }) {
                 ) : (
                   <div className="text-[12.5px] text-ink-muted">Select a project to see sync scope.</div>
                 )}
+              </div>
+            )}
+
+            {syncing && (
+              <div className="flex items-center gap-2.5 rounded-[12px] border border-brand-purple/25 bg-purple-soft/60 px-4 py-3 text-[13px] text-ink">
+                <Loader2 size={14} className="animate-spin text-brand-purple" />
+                Fetching issues & comments from Jira — backend stages appear in the banner above.
               </div>
             )}
 

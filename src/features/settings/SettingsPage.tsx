@@ -1,6 +1,7 @@
-import { CheckCircle2, CircleDashed, Compass, Server, Zap } from 'lucide-react'
+import { CheckCircle2, CircleDashed, Compass, Mail, Server, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { PageHeader, Panel } from '../../components/ui/PageHeader'
+import { Button } from '../../components/ui/Button'
 import { useAppData } from '../../services/store'
 import { isForge } from '../../services/forge'
 import { useEffect, useState } from 'react'
@@ -26,6 +27,82 @@ function Row({ label, value, action }: { label: string; value: string; action?: 
   )
 }
 
+function NotifySection({
+  tenant,
+  onSave,
+}: {
+  tenant: ReturnType<typeof useAppData>['tenant']
+  onSave: (email: string, notifyResolved: boolean) => Promise<void>
+}) {
+  const [email, setEmail] = useState('')
+  const [resolved, setResolved] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Hydrate once the tenant record arrives.
+  useEffect(() => {
+    if (tenant && email === '') {
+      setEmail(tenant.notifyEmail ?? '')
+      setResolved(tenant.notifyResolved ?? true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenant?.notifyEmail])
+
+  const save = async () => {
+    setSaving(true)
+    setError(null)
+    setSaved(false)
+    try {
+      await onSave(email.trim(), resolved)
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2500)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Panel title="Notifications" >
+      <p className="mb-4 text-[13px] text-ink-muted">
+        Tripwire emails you only when something needs attention — a new finding,
+        a severity increase, or a resolution (if enabled below). Healthy
+        evaluations never send mail.
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[260px] flex-1">
+          <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+          <input
+            type="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            placeholder="alerts@yourteam.com"
+            className="h-10 w-full rounded-[10px] border border-line bg-white pl-9 pr-3 text-[13.5px] text-ink placeholder:text-ink-muted/60 focus:border-action-blue/50 focus:outline-none"
+          />
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink-muted">
+          <input
+            type="checkbox"
+            checked={resolved}
+            onChange={e => setResolved(e.target.checked)}
+            className="h-4 w-4 rounded border-line accent-[#236afc]"
+          />
+          Email me when findings resolve
+        </label>
+        <Button variant="primary" size="sm" onClick={save} loading={saving}>
+          {saved ? 'Saved' : 'Save'}
+        </Button>
+      </div>
+      {error && <p className="mt-2 text-[12.5px] text-red-600">{error}</p>}
+      {!email && !error && (
+        <p className="mt-2 text-[12px] text-ink-muted">Leave empty to disable alert emails.</p>
+      )}
+    </Panel>
+  )
+}
+
 function StatusDot({ ok, label }: { ok: boolean; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-muted">
@@ -36,15 +113,22 @@ function StatusDot({ ok, label }: { ok: boolean; label: string }) {
 }
 
 export function SettingsPage() {
-  const { site, projects, selectedProject, user } = useAppData()
+  const { site, projects, selectedProject, user, tenant, updateNotifyPrefs } = useAppData()
   const [inForge, setInForge] = useState<boolean | null>(null)
   useEffect(() => { void isForge().then(setInForge) }, [])
 
   const selectedProjectName = projects.find(p => p.key === selectedProject)?.name
 
+  const replayOnboarding = () => {
+    try { localStorage.removeItem('tripwire-onboarding-done') } catch { /* ignore */ }
+    window.location.reload()
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader title="Settings" subtitle="Workspace configuration, integrations and monitoring preferences." />
+
+      <NotifySection tenant={tenant} onSave={updateNotifyPrefs} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Section title="Integrations" description="Connected sources that feed TRIPWIRE's monitoring and discovery.">
@@ -92,6 +176,15 @@ export function SettingsPage() {
             }
           />
           <Row label="Signed in as" value={user?.displayName || 'Local developer (no Forge session)'} />
+          <Row
+            label="Onboarding"
+            value="The first-run walkthrough — re-run it anytime"
+            action={
+              <button onClick={replayOnboarding} className="text-[12px] font-medium text-action-blue hover:underline">
+                Replay
+              </button>
+            }
+          />
         </Section>
 
         <Section title="Discovery & AI" description="How TRIPWIRE finds and analyses decisions.">

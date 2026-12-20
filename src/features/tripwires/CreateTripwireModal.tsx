@@ -27,6 +27,7 @@ export function CreateTripwireModal({ open, onClose }: Props) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [threshold, setThreshold] = useState('')
+  const [deadline, setDeadline] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState(false)
 
@@ -34,7 +35,7 @@ export function CreateTripwireModal({ open, onClose }: Props) {
   const decision = decisions.find(d => d.id === decisionId)
 
   const reset = () => {
-    setStep(0); setDecisionId(''); setConditionId(''); setName(''); setDescription(''); setThreshold(''); setDone(false)
+    setStep(0); setDecisionId(''); setConditionId(''); setName(''); setDescription(''); setThreshold(''); setDeadline(''); setDone(false)
   }
   const close = () => { onClose(); setTimeout(reset, 250) }
 
@@ -53,6 +54,8 @@ export function CreateTripwireModal({ open, onClose }: Props) {
           : condition.desc
         : '',
       dataSource: condition?.source ?? 'Manual',
+      ...(deadline ? { deadline } : {}),
+      ...(decision?.assumptions[0]?.statement ? { assumption: decision.assumptions[0].statement } : {}),
     })
     setSubmitting(false)
     setDone(true)
@@ -167,6 +170,11 @@ export function CreateTripwireModal({ open, onClose }: Props) {
                   <input className={inputCls} value={threshold} onChange={e => setThreshold(e.target.value)} placeholder="e.g. 8" inputMode="numeric" />
                 </div>
               )}
+              <div>
+                <label className={labelCls}>Deadline <span className="font-normal text-ink-muted">(optional — only for date-based rules)</span></label>
+                <input type="date" className={inputCls} value={deadline} onChange={e => setDeadline(e.target.value)} />
+                <p className="mt-1 text-[11.5px] text-ink-muted">Leave empty unless this rule should fire after a specific date. Never pre-filled — a deadline is only stored when you choose one.</p>
+              </div>
               <div className="rounded-[10px] bg-blue-soft/60 px-3.5 py-3 text-[12.5px] leading-relaxed text-info-fg">
                 When this condition is met, TRIPWIRE records a finding, links it to the decision, and updates the decision\u2019s health.
               </div>

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { DashboardOverview, Decision, Finding, Tripwire, DiscoveryCandidate } from '../types'
-import { api, type DecisionEditPayload, type DiscoveryEditPayload, type NewDecisionPayload, type NewTripwirePayload, type TenantInfo } from './api'
+import { api, type DecisionEditPayload, type DiscoveryEditPayload, type EvalSummary, type NewDecisionPayload, type NewTripwirePayload, type TenantInfo } from './api'
 import { buildOverview, candidateMatchesProject, decisionMatchesProject, findingMatchesProject, tripwireMatchesProject } from './overview'
 import { getForgeContext, getProjects as getForgeProjects, isForge, type ForgeProject } from './forge'
 
@@ -32,9 +32,18 @@ interface AppData {
   /** Currently selected project filter; null = all projects. */
   selectedProject: string | null
   setSelectedProject: (key: string | null) => void
+  /** False until the first-run onboarding flow is finished or skipped. */
+  onboardingDone: boolean
+  completeOnboarding: () => void
   /** Site/tenant identity for header + settings. */
   site: TenantSite | null
+  /** Raw tenant record — carries notification preferences. */
+  tenant: TenantInfo | null
   user: UserInfo | null
+  /** Run the monitor engine over this tenant's tripwires now. */
+  evaluateTripwires: () => Promise<EvalSummary>
+  /** Save alert email + resolution preference on the tenant. */
+  updateNotifyPrefs: (email: string, notifyResolved: boolean) => Promise<void>
   registerDecision: (payload: NewDecisionPayload) => Promise<Decision>
   updateDecision: (id: string, payload: DecisionEditPayload) => Promise<void>
   createTripwire: (payload: NewTripwirePayload) => Promise<Tripwire>
@@ -47,6 +56,7 @@ interface AppData {
 
 const Ctx = createContext<AppData | null>(null)
 const PROJECT_STORAGE_KEY = 'tripwire-project'
+const ONBOARDING_STORAGE_KEY = 'tripwire-onboarding-done'
 
 /** Project keys mentioned by a decision's reference/evidence ("NXP-1" → "NXP"). */
 function keysFromText(...texts: (string | undefined)[]): string[] {
@@ -96,6 +106,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     try { return localStorage.getItem(PROJECT_STORAGE_KEY) } catch { return null }
   })
 
+  const [onboardingDone, setOnboardingDone] = useState(() => {
+    try { return localStorage.getItem(ONBOARDING_STORAGE_KEY) === '1' } catch { return false }
+  })
+
+  const completeOnboarding = () => {
+    setOnboardingDone(true)
+    try { localStorage.setItem(ONBOARDING_STORAGE_KEY, '1') } catch { /* storage unavailable */ }
+  }
+
   const setSelectedProject = (key: string | null) => {
     setSelectedProjectState(key)
     try {
@@ -104,8 +123,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     } catch { /* storage unavailable */ }
   }
 
-  const load = async () => {
-    setLoading(true)
+  // initial=true shows the full-screen gate spinner (first load only).
+  // Silent refreshes must NOT toggle `loading` — Gate unmounts the whole
+  // route tree while loading, which would remount pages and restart any
+  // in-flight auto-sync (this caused an infinite sync loop).
+  const load = async (initial = true) => {
+    if (initial) setLoading(true)
     const [dec, tw, f, dc, t] = await Promise.all([
       api.getDecisions(),
       api.getTripwires(),
@@ -118,7 +141,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     setFindingsRaw(f)
     setDiscoveryRaw(dc)
     setTenant(t)
-    setLoading(false)
+    if (initial) setLoading(false)
   }
 
   useEffect(() => {
@@ -193,17 +216,29 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     projects,
     selectedProject,
     setSelectedProject,
+    onboardingDone,
+    completeOnboarding,
     site,
+    tenant,
     user,
-    refresh: load,
+    evaluateTripwires: async () => {
+      const sum = await api.evaluateTripwires()
+      await load(false) // findings, health and tripwire states all changed
+      return sum
+    },
+    updateNotifyPrefs: async (email, notifyResolved) => {
+      await api.updateNotifyPrefs(email, notifyResolved)
+      setTenant(prev => prev ? { ...prev, notifyEmail: email, notifyResolved } : prev)
+    },
+    refresh: () => load(false),
     async registerDecision(payload) {
       const d = await api.createDecision(payload)
-      await load() // refetch so metrics/health reflect the new decision
+      await load(false) // refetch so metrics/health reflect the new decision
       return d
     },
     async updateDecision(id, payload) {
       await api.updateDecision(id, payload)
-      await load()
+      await load(false)
     },
     async createTripwire(payload) {
       const tw = await api.createTripwire(payload)
@@ -212,7 +247,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     },
     async generateTripwires(decisionId) {
       const tw = await api.generateTripwires(decisionId)
-      await load() // refetch so the decision's embedded tripwires update everywhere
+      await load(false) // refetch so the decision's embedded tripwires update everywhere
       return tw
     },
     async updateFindingStatus(id, status) {
@@ -221,16 +256,16 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     },
     async updateDiscovery(id, payload) {
       await api.updateDiscovery(id, payload)
-      await load() // refetch so edits are reflected everywhere
+      await load(false) // refetch so edits are reflected everywhere
     },
     async updateDiscoveryStatus(id, status) {
       await api.updateDiscoveryStatus(id, status)
       // Confirming creates a decision server-side — refetch everything so it
       // appears on the Decisions page immediately.
-      await load()
+      await load(false)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [loading, overview, decisions, tripwires, findings, discovery, projects, selectedProject, site, user])
+  }), [loading, overview, decisions, tripwires, findings, discovery, projects, selectedProject, onboardingDone, site, tenant, user])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

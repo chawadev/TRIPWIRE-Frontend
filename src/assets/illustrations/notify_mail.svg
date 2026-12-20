@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 400" fill="none">
+  <!-- soft background blobs -->
+  <ellipse cx="260" cy="360" rx="210" ry="26" fill="#ece7fb"/>
+  <circle cx="86" cy="86" r="46" fill="#e3edfd"/>
+  <circle cx="446" cy="110" r="34" fill="#ece7fb"/>
+  <circle cx="420" cy="320" r="18" fill="#e3edfd"/>
+  <circle cx="70" cy="290" r="14" fill="#ece7fb"/>
+
+  <!-- envelope body -->
+  <rect x="110" y="140" width="300" height="190" rx="18" fill="#ffffff" stroke="#d9d2ef" stroke-width="3"/>
+  <!-- envelope flap -->
+  <path d="M118 158 L260 258 L402 158" stroke="#643cbb" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M118 158 L260 258 L402 158 L402 176 L260 276 L118 176 Z" fill="#f3effc"/>
+  <path d="M118 158 L260 258 L402 158" stroke="#7a5cc7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.5"/>
+
+  <!-- notification bell badge -->
+  <circle cx="372" cy="128" r="46" fill="#236afc"/>
+  <circle cx="372" cy="128" r="46" fill="none" stroke="#ffffff" stroke-width="6"/>
+  <path d="M372 100 c-14 0 -22 9 -22 22 l0 10 -6 12 c-2 4 1 8 5 8 l46 0 c4 0 7 -4 5 -8 l-6 -12 0 -10 c0 -13 -8 -22 -22 -22 Z" fill="#ffffff"/>
+  <circle cx="372" cy="162" r="6" fill="#236afc"/>
+  <rect x="366" y="168" width="12" height="5" rx="2.5" fill="#236afc"/>
+  <!-- motion lines -->
+  <path d="M424 96 l8 -8 M436 112 l12 -4 M420 122 l6 10" stroke="#f59e0b" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- sparkles -->
+  <path d="M96 190 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4 Z" fill="#f59e0b"/>
+  <path d="M452 216 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3 Z" fill="#643cbb"/>
+  <circle cx="140" cy="320" r="6" fill="#236afc" opacity="0.55"/>
+  <circle cx="392" cy="330" r="5" fill="#643cbb" opacity="0.45"/>
+
+  <!-- ground shadow -->
+  <ellipse cx="260" cy="352" rx="120" ry="10" fill="#d9d2ef" opacity="0.6"/>
+</svg>

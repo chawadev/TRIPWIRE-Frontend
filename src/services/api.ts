@@ -41,6 +41,8 @@ export interface TenantInfo {
   siteName?: string
   status?: string
   projectKey?: string
+  notifyEmail?: string
+  notifyResolved?: boolean
 }
 
 export interface NewDecisionPayload {
@@ -63,6 +65,18 @@ export interface NewTripwirePayload {
   conditionType: string
   conditionSummary: string
   dataSource: Tripwire['dataSource']
+  deadline?: string
+  assumption?: string
+}
+
+export interface EvalSummary {
+  tenantId: string
+  evaluated: number
+  violated: number
+  resolved: number
+  unknown: number
+  healthy: number
+  failed: number
 }
 
 function clone<T>(value: T): T {
@@ -78,6 +92,19 @@ export interface SyncResult {
   candidatesUpdated: number
   duplicates: number
   rejected: number
+}
+
+/** Live progress of a backend pipeline job (GET /api/v1/jobs/status). */
+export interface JobStatus {
+  id: string
+  kind: 'sync' | 'decision-setup' | 'evaluation' | string
+  stage: string
+  detail?: string
+  startedAt: string
+  updatedAt: string
+  done: boolean
+  error?: string
+  note?: string
 }
 
 async function fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
@@ -271,22 +298,61 @@ export const api = {
   },
 
   async createTripwire(payload: NewTripwirePayload): Promise<Tripwire> {
-    const parent = mockDashboard.decisions.find(d => d.id === payload.decisionId)
-    const tw: Tripwire = {
-      id: `tw-${Date.now()}`,
-      name: payload.name,
-      description: payload.description,
-      decisionId: payload.decisionId,
-      decisionTitle: parent?.title ?? '',
-      conditionType: payload.conditionType,
-      conditionSummary: payload.conditionSummary,
-      dataSource: payload.dataSource,
-      lastChecked: 'just now',
-      lastResult: 'Awaiting first check',
-      status: 'Monitoring',
+    try {
+      // Real path: POST /api/v1/tripwires persists the rule on the decision.
+      return await fetchJSON<Tripwire>('/api/v1/tripwires', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+    } catch (e) {
+      if (await isForge()) throw e // real tenant — surface the error, never mock
+      const parent = mockDashboard.decisions.find(d => d.id === payload.decisionId)
+      const tw: Tripwire = {
+        id: `tw-${Date.now()}`,
+        name: payload.name,
+        description: payload.description,
+        decisionId: payload.decisionId,
+        decisionTitle: parent?.title ?? '',
+        conditionType: payload.conditionType,
+        conditionSummary: payload.conditionSummary,
+        dataSource: payload.dataSource,
+        deadline: payload.deadline,
+        lastChecked: 'just now',
+        lastResult: 'Awaiting first check',
+        status: 'Monitoring',
+      }
+      mockDashboard.tripwires.push(tw)
+      return delay(clone(tw), 480)
     }
-    mockDashboard.tripwires.push(tw)
-    return delay(clone(tw), 480)
+  },
+
+  /**
+   * Manual "Evaluate All Tripwires" — POST /api/v1/tripwires/evaluate runs
+   * the same engine the 5-minute scheduler uses, scoped to this tenant.
+   */
+  async evaluateTripwires(): Promise<EvalSummary> {
+    return fetchJSON<EvalSummary>('/api/v1/tripwires/evaluate', { method: 'POST' })
+  },
+
+  /**
+   * Latest background job for this tenant — evidence sync, post-confirm
+   * tripwire generation, or tripwire evaluation. Null when idle.
+   */
+  async getJobStatus(): Promise<JobStatus | null> {
+    const res = await fetchJSON<{ job: JobStatus | null }>('/api/v1/jobs/status')
+    return res.job
+  },
+
+  /** Save where tripwire alert emails go + resolution preference. */
+  async updateNotifyPrefs(email: string, notifyResolved: boolean): Promise<void> {
+    try {
+      await fetchJSON('/api/v1/tenants/notify', {
+        method: 'PATCH',
+        body: JSON.stringify({ email, notifyResolved }),
+      })
+    } catch (e) {
+      if (await isForge()) throw e
+    }
   },
 
   async getFindings(): Promise<Finding[]> {

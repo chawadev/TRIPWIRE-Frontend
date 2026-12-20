@@ -6,7 +6,8 @@ import { Modal } from '../../components/ui/Modal'
 import { SkeletonPanel } from '../../components/ui/Skeleton'
 import { useAppData } from '../../services/store'
 import { api, type SyncResult } from '../../services/api'
-import { isForge } from '../../services/forge'
+import { isForge, syncProject } from '../../services/forge'
+import { useJobStatus } from '../../hooks/useJobStatus'
 import { ProjectSyncPanel } from './ProjectSyncPanel'
 import type { DiscoveryCandidate } from '../../types'
 
@@ -29,7 +30,7 @@ function ConfidencePill({ confidence }: { confidence: DiscoveryCandidate['confid
 }
 
 export function DiscoveryPage() {
-  const { discovery, loading, updateDiscoveryStatus, refresh } = useAppData()
+  const { discovery, loading, tenant, selectedProject, updateDiscoveryStatus, refresh } = useAppData()
   const [syncing, setSyncing] = useState(false)
   const [stage, setStage] = useState(0)
   const [result, setResult] = useState<SyncResult | null>(null)
@@ -38,6 +39,51 @@ export function DiscoveryPage() {
   // backend); standalone dev keeps the direct "Sync Jira" button.
   const [forgeMode, setForgeMode] = useState<boolean | null>(null)
   useEffect(() => { void isForge().then(setForgeMode) }, [])
+
+  // Forge auto-sync lives in ProjectSyncPanel: once projects load it picks
+  // the connected project (preferredKey) and starts discovery immediately.
+  // This button remains as the manual "sync again" path.
+  const [projectSyncing, setProjectSyncing] = useState(false)
+
+  const runProjectSync = async () => {
+    const key = preferredSyncKey
+    if (!key) return
+    setProjectSyncing(true)
+    setResult(null)
+    setSyncError(null)
+    try {
+      const res = await syncProject(key)
+      setResult(res)
+      await refresh()
+    } catch (e) {
+      setSyncError(e instanceof Error ? e.message : 'Sync failed')
+    } finally {
+      setProjectSyncing(false)
+    }
+  }
+
+  // The project to sync: the tenant's stored choice, or — for tenants that
+  // synced before projectKey was persisted — inferred from existing
+  // discovery evidence (issue keys look like "NEX-12" → project "NEX").
+  const preferredSyncKey = (() => {
+    // tenant.projectKey (backend) → onboarding/sidebar pick (localStorage)
+    // → inferred from existing discovery evidence.
+    if (tenant?.projectKey) return tenant.projectKey
+    if (selectedProject) return selectedProject
+    for (const c of discovery) {
+      for (const e of c.evidence ?? []) {
+        const m = e.sourceKey?.match(/^([A-Za-z]+)-\d+/)
+        if (m) return m[1].toUpperCase()
+      }
+      const m = c.source?.match(/\b([A-Z]{2,})-\d+/)
+      if (m) return m[1]
+    }
+    return ''
+  })()
+
+  // Refresh page data whenever any backend pipeline job finishes — covers
+  // post-sync evaluation, post-confirm tripwire generation + evaluation.
+  useJobStatus(2500, () => { void refresh() })
 
   // Edit modal state
   const [editing, setEditing] = useState<DiscoveryCandidate | null>(null)
@@ -120,11 +166,32 @@ export function DiscoveryPage() {
             >
               {syncing ? 'Syncing…' : 'Sync Jira'}
             </Button>
+          ) : forgeMode === true && preferredSyncKey ? (
+            <Button
+              variant="primary"
+              icon={<RefreshCw size={15} className={projectSyncing ? 'animate-spin' : ''} />}
+              loading={projectSyncing}
+              onClick={() => void runProjectSync()}
+            >
+              {projectSyncing ? 'Syncing…' : `Sync ${preferredSyncKey}`}
+            </Button>
           ) : undefined
         }
       />
 
-      {forgeMode && <ProjectSyncPanel onSynced={() => void refresh()} />}
+      {forgeMode && <ProjectSyncPanel preferredKey={preferredSyncKey} onSynced={() => void refresh()} />}
+
+      {projectSyncing && (
+        <div className="flex items-center gap-3 rounded-[14px] border border-brand-purple/25 bg-purple-soft/60 px-5 py-4">
+          <RefreshCw size={16} className="animate-spin text-brand-purple" />
+          <div>
+            <div className="text-[13.5px] font-medium text-ink">Fetching issues & comments from Jira…</div>
+            <div className="mt-0.5 text-[12px] text-ink-muted">
+              {preferredSyncKey} · backend stages appear in the banner above once evidence is submitted.
+            </div>
+          </div>
+        </div>
+      )}
 
       {syncing && (
         <div className="flex items-center gap-3 rounded-[14px] border border-brand-purple/25 bg-purple-soft/60 px-5 py-4">

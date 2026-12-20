@@ -4,6 +4,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
 import { Sidebar, SidebarContent } from './Sidebar'
 import { ContextPanel } from './ContextPanel'
+import { JobStatusBanner } from '../ui/JobStatusBanner'
 import { useUI } from '../../app/uiContext'
 
 export function AppLayout() {
@@ -52,6 +53,7 @@ export function AppLayout() {
 
       <div className="relative flex min-h-screen flex-col lg:pl-[248px]">
         <Header />
+        <JobStatusBanner />
         <main className="flex-1 px-4 pb-10 pt-6 sm:px-6 lg:px-7 lg:pt-7">
           <motion.div
             key={location.pathname}
